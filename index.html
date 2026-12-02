@@ -7,6 +7,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <style>
   :root{
     --bg:#1B1E22;
@@ -66,6 +68,14 @@
   }
   .tab-btn.active{background:var(--amber);color:#1B1E22;}
 
+  /* Banner status penyimpanan */
+  .banner{
+    margin-bottom:14px;padding:10px 14px;border-radius:8px;
+    font-family:var(--mono);font-size:11px;border:1px solid var(--line);
+  }
+  .banner.on{border-color:var(--green);color:var(--green);}
+  .banner.off{border-color:var(--amber);color:var(--amber);}
+
   /* Machine selector - nameplate style */
   .machine-row{
     display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));
@@ -96,11 +106,13 @@
   }
   .field{display:flex;flex-direction:column;gap:5px;}
   .field label{font-size:10px;text-transform:uppercase;letter-spacing:0.6px;color:var(--muted);font-family:var(--mono);}
+  .field label .req{color:var(--red);}
   .field select,.field input{
     background:var(--panel-2);border:1px solid var(--line);color:var(--text);
     padding:8px 10px;border-radius:6px;font-family:var(--ui);font-size:13px;min-width:110px;
   }
   .field input:focus,.field select:focus{outline:1px solid var(--amber);}
+  .field select.err,.field input.err{border-color:var(--red);box-shadow:0 0 0 1px var(--red);}
   .spacer{flex:1;}
   .btn{
     font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;
@@ -110,6 +122,7 @@
   .btn.primary{background:var(--amber);color:#1B1E22;border-color:var(--amber);}
   .btn.primary:hover{filter:brightness(1.08);}
   .btn:hover{border-color:var(--amber-dim);}
+  .btn:disabled{opacity:.5;cursor:wait;}
   .btn.danger{color:var(--red);}
   .status-tag{font-family:var(--mono);font-size:11px;padding:6px 10px;border-radius:5px;background:var(--panel-2);color:var(--muted);}
   .status-tag.saved{color:var(--green);}
@@ -138,7 +151,7 @@
   tbody tr:nth-child(even) td:not(.item-col){background:#20242850;}
   tbody td{padding:6px 2px;text-align:center;border-bottom:1px solid #2A2F35;}
   .row-no{color:var(--amber);font-family:var(--mono);margin-right:8px;font-size:11px;}
-  
+
   /* Checkbox styling */
   .chk{
     width:20px;height:20px;border-radius:4px;border:1px solid var(--line);
@@ -147,7 +160,7 @@
   }
   .chk.on{background:var(--green);border-color:var(--green);}
   .chk.on::after{content:"✓";color:#0F1A14;font-size:12px;font-weight:700;}
-  
+
   /* Tooltip */
   .chk[data-operator]{
     cursor:help;
@@ -160,7 +173,7 @@
     z-index:10;margin-bottom:6px;font-family:var(--ui);
     box-shadow:0 4px 8px rgba(0,0,0,0.3);
   }
-  
+
   .day-count{font-family:var(--mono);font-size:11px;color:var(--muted);}
 
   /* History view */
@@ -174,7 +187,7 @@
   .hcard .hcode{font-family:var(--mono);font-size:11px;color:var(--amber);min-width:50px;}
   .hcard .hname{font-weight:600;font-size:14px;flex:1;}
   .hcard .hmeta{font-family:var(--mono);font-size:11px;color:var(--muted);}
-  .hcard .hprogress{font-family:var(--mono);font-size:12px;color:var(--green);min-width:60px;text-align:right;}
+  .hcard .hprogress{font-family:var(--mono);font-size:12px;color:var(--green);min-width:110px;text-align:right;}
   .empty{color:var(--muted);text-align:center;padding:40px 0;font-family:var(--mono);font-size:13px;}
   .toast{
     position:fixed;bottom:20px;left:50%;transform:translateX(-50%);
@@ -191,7 +204,7 @@
 <body>
 <div class="wrap">
   <div class="kame-header">KAME LABEL</div>
-  
+
   <div class="plate-header">
     <h1>CHECKLIST <span>MAINTENANCE</span> MESIN</h1>
     <div class="tabs">
@@ -199,7 +212,7 @@
       <button class="tab-btn" data-tab="history">Riwayat</button>
     </div>
   </div>
-  <div id="storageBanner" style="display:none;margin-bottom:14px;padding:10px 14px;border-radius:8px;font-family:var(--mono);font-size:11px;border:1px solid var(--line);"></div>
+  <div id="storageBanner" class="banner" style="display:none;"></div>
 
   <div id="machineRow" class="machine-row"></div>
 
@@ -214,7 +227,7 @@
         <input id="fTahun" type="number" min="2020" max="2100">
       </div>
       <div class="field">
-        <label>Operator</label>
+        <label>Operator <span class="req">*</span></label>
         <select id="fOperator">
           <option value="">-- Pilih Operator --</option>
           <option value="Nasrul">Nasrul</option>
@@ -232,6 +245,7 @@
       <div class="spacer"></div>
       <span id="statusTag" class="status-tag">belum disimpan</span>
       <button class="btn" id="btnExport">Export ke Excel</button>
+      <button class="btn" id="btnPdf">Simpan ke PDF</button>
       <button class="btn" id="btnReset">Reset Checklist</button>
       <button class="btn primary" id="btnSave">Simpan</button>
     </div>
@@ -258,10 +272,28 @@
 
 <script>
 const BULAN = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+const CELL = /^\d+-\d+$/;
+const LOCAL_PREFIX = 'checklist:';
+
+const clone = (o)=> JSON.parse(JSON.stringify(o || {}));
+const esc = (s)=> String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const RTS_ITEMS = [
+  'Bersihkan area mesin',
+  'Bersihkan Cutting Head',
+  'Cek kondisi pisau',
+  'Bersihkan Nip Roller',
+  'Cek tekanan Nip Roller',
+  'Bersihkan Sensor Mark',
+  'Cek Belt & Rel Head',
+  'Bersihkan Area Cutting',
+  'Test Cut',
+  'Rapikan area kerja'
+];
 
 const MESIN = [
   {
-    code:'D1', 
+    code:'D1',
     name:'Durst',
     items:[
       'Bersihkan area mesin',
@@ -279,18 +311,12 @@ const MESIN = [
   {
     code:'RTS',
     name:'Plotter RTS',
-    items:[
-      'Bersihkan area mesin',
-      'Bersihkan Cutting Head',
-      'Cek kondisi pisau',
-      'Bersihkan Nip Roller',
-      'Cek tekanan Nip Roller',
-      'Bersihkan Sensor Mark',
-      'Cek Belt & Rel Head',
-      'Bersihkan Area Cutting',
-      'Test Cut',
-      'Rapikan area kerja'
-    ]
+    items: RTS_ITEMS.slice()
+  },
+  {
+    code:'RTS2',
+    name:'Plotter RTS 2 Station',
+    items: RTS_ITEMS.slice()
   },
   {
     code:'RTR',
@@ -374,44 +400,124 @@ const MESIN = [
   }
 ];
 
-const Storage = {
-  get: async (k)=> localStorage.getItem(k) ? {value:localStorage.getItem(k)} : null,
-  set: async (k, v)=> { localStorage.setItem(k, v); return {value:v}; },
-  list: async (p)=> {
-    const keys = Object.keys(localStorage).filter(k => k.startsWith(p));
-    return {keys};
-  },
-  delete: async (k)=> { localStorage.removeItem(k); return true; }
-};
-
 let state = {
   mesinIdx: 0,
   bulan: new Date().getMonth(),
   tahun: new Date().getFullYear(),
-  checks: {},
-  operator: ''
+  checks: {},   // keadaan sekarang di layar
+  base: {},     // keadaan terakhir dari server (untuk menghitung perubahan)
+  operator: '',
+  dirty: false
 };
 
 function storageKey(mesinCode, tahun, bulan){
-  return `checklist:${mesinCode}:${tahun}:${String(bulan+1).padStart(2,'0')}`;
+  return `${LOCAL_PREFIX}${mesinCode}:${tahun}:${String(bulan+1).padStart(2,'0')}`;
 }
 
 function daysInMonth(y,m){ return new Date(y,m+1,0).getDate(); }
+
 function countChecked(checks){
-  return Object.keys(checks||{}).filter(k=>/^\d+-\d+$/.test(k) && checks[k]).length;
+  return Object.keys(checks||{}).filter(k=>CELL.test(k) && checks[k]).length;
 }
 
+/* ================== Penyimpanan: online (server) atau lokal ================== */
+const Data = {
+  online: false,
+  reason: '',
+
+  async init(){
+    try{
+      const r = await fetch('/api/history?status=1', {cache:'no-store'});
+      if(!r.ok) throw new Error('http ' + r.status);
+      const j = await r.json();
+      if(j && j.configured){ this.online = true; this.reason = ''; }
+      else { this.online = false; this.reason = 'belum_disambungkan'; }
+    }catch(e){
+      this.online = false;
+      this.reason = 'tidak_terhubung';
+    }
+    renderBanner();
+  },
+
+  async get(key){
+    if(this.online){
+      const r = await fetch('/api/history?key=' + encodeURIComponent(key), {cache:'no-store'});
+      if(!r.ok) throw new Error('Server error ' + r.status);
+      const j = await r.json();
+      return j.record || null;
+    }
+    const v = localStorage.getItem(key);
+    return v ? JSON.parse(v) : null;
+  },
+
+  async all(){
+    if(this.online){
+      const r = await fetch('/api/history', {cache:'no-store'});
+      if(!r.ok) throw new Error('Server error ' + r.status);
+      const j = await r.json();
+      return Object.values(j.records || {});
+    }
+    const out = [];
+    Object.keys(localStorage).filter(k => k.startsWith(LOCAL_PREFIX)).forEach(k=>{
+      try{ out.push(JSON.parse(localStorage.getItem(k))); }catch(e){ /* lewati data rusak */ }
+    });
+    return out;
+  },
+
+  // patch = {set:{id:operator}, unset:[id]} -> server menggabungkan perubahan, tidak menimpa semua
+  async save(key, payload, patch){
+    if(this.online){
+      const r = await fetch('/api/history', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({
+          key,
+          meta:{
+            mesinCode: payload.mesinCode, mesinName: payload.mesinName,
+            bulan: payload.bulan, tahun: payload.tahun,
+            totalItems: payload.totalItems, daysInMonth: payload.daysInMonth,
+            operator: payload.operator
+          },
+          set: patch.set, unset: patch.unset
+        })
+      });
+      const j = await r.json().catch(()=>({}));
+      if(!r.ok) throw new Error(j.error || ('Server error ' + r.status));
+      return j.record;
+    }
+    localStorage.setItem(key, JSON.stringify(payload));
+    return payload;
+  }
+};
+
+function renderBanner(){
+  const b = document.getElementById('storageBanner');
+  b.style.display = '';
+  if(Data.online){
+    b.className = 'banner on';
+    b.textContent = '● ONLINE - riwayat tersimpan di server dan terlihat di semua komputer yang membuka program ini.';
+  } else if(Data.reason === 'belum_disambungkan'){
+    b.className = 'banner off';
+    b.textContent = '● MODE LOKAL - penyimpanan online belum disambungkan, riwayat hanya tersimpan di browser komputer ini.';
+  } else {
+    b.className = 'banner off';
+    b.textContent = '● MODE LOKAL - tidak bisa terhubung ke server, riwayat hanya tersimpan di browser komputer ini.';
+  }
+}
+
+/* ================== Tampilan ================== */
 function renderMachineRow(){
   const div = document.getElementById('machineRow');
   div.innerHTML = MESIN.map((m, i)=> `
     <div class="plate ${i === state.mesinIdx ? 'active' : ''}" data-idx="${i}">
-      <div class="code">${m.code}</div>
-      <div class="name">${m.name}</div>
+      <div class="code">${esc(m.code)}</div>
+      <div class="name">${esc(m.name)}</div>
       <div class="meta">${m.items.length} item</div>
     </div>
   `).join('');
   div.querySelectorAll('.plate').forEach(p => {
     p.addEventListener('click', async ()=>{
+      if(!guardDirty()) return;
       state.mesinIdx = parseInt(p.dataset.idx);
       await loadForCurrentSelection();
     });
@@ -423,25 +529,35 @@ function renderFilters(){
   bSelect.innerHTML = BULAN.map((b,i)=> `<option value="${i}" ${i===state.bulan?'selected':''}>${b}</option>`).join('');
   document.getElementById('fTahun').value = state.tahun;
   document.getElementById('fOperator').value = state.operator || '';
-  
+
   const hSelect = document.getElementById('hFilterMesin');
-  hSelect.innerHTML = '<option value="all">Semua Mesin</option>' + 
-    MESIN.map(m=> `<option value="${m.code}">${m.name}</option>`).join('');
+  const prev = hSelect.value || 'all';
+  hSelect.innerHTML = '<option value="all">Semua Mesin</option>' +
+    MESIN.map(m=> `<option value="${esc(m.code)}">${esc(m.name)}</option>`).join('');
+  hSelect.value = MESIN.some(m => m.code === prev) ? prev : 'all';
+}
+
+function guardDirty(){
+  return !state.dirty || confirm('Ada centang yang belum disimpan. Lanjut tanpa menyimpan?');
+}
+
+function flagOperator(){
+  const sel = document.getElementById('fOperator');
+  sel.classList.add('err');
+  sel.focus();
 }
 
 async function loadForCurrentSelection(){
   const mesin = MESIN[state.mesinIdx];
   const key = storageKey(mesin.code, state.tahun, state.bulan);
-  const r = await Storage.get(key);
-  if(r && r.value){
-    try{
-      const data = JSON.parse(r.value);
-      state.checks = data.checks || {};
-      state.operator = data.operator || '';
-    }catch(e){ state.checks = {}; state.operator = ''; }
-  } else {
+  try{
+    const rec = await Data.get(key);
+    state.checks = clone(rec && rec.checks);
+  }catch(e){
     state.checks = {};
+    showToast('Gagal memuat data: ' + e.message);
   }
+  state.base = clone(state.checks);
   renderMachineRow();
   renderFilters();
   renderTable();
@@ -456,32 +572,38 @@ function renderTable(){
     html += `<th><div class="day-count">${d}</div></th>`;
   }
   html += '</tr></thead><tbody>';
-  
+
   mesin.items.forEach((item, idx)=>{
-    html += `<tr><td class="item-col"><span class="row-no">${idx+1}.</span>${item}</td>`;
+    html += `<tr><td class="item-col"><span class="row-no">${idx+1}.</span>${esc(item)}</td>`;
     for(let d=1; d<=nDays; d++){
       const checkId = `${idx}-${d}`;
       const isChecked = !!state.checks[checkId];
       const operatorForCheck = state.checks[`${checkId}_op`] || '';
       const chkClass = isChecked ? 'on' : '';
-      const tooltipAttr = operatorForCheck ? `data-operator="${operatorForCheck}"` : '';
+      const tooltipAttr = operatorForCheck ? `data-operator="${esc(operatorForCheck)}"` : '';
       html += `<td><div class="chk ${chkClass}" ${tooltipAttr} data-check-id="${checkId}"></div></td>`;
     }
     html += '</tr>';
   });
   html += '</tbody>';
-  
+
   document.getElementById('checklistTable').innerHTML = html;
-  
+
   document.querySelectorAll('.chk').forEach(chk=>{
     chk.addEventListener('click', ()=>{
+      const op = document.getElementById('fOperator').value;
+      if(!op){
+        flagOperator();
+        showToast('Pilih nama operator dulu sebelum mencentang.');
+        return;
+      }
       const id = chk.dataset.checkId;
-      state.checks[id] = !state.checks[id];
       if(state.checks[id]){
-        const op = document.getElementById('fOperator').value;
-        if(op) state.checks[`${id}_op`] = op;
-      } else {
+        delete state.checks[id];
         delete state.checks[`${id}_op`];
+      } else {
+        state.checks[id] = true;
+        state.checks[`${id}_op`] = op;
       }
       renderTable();
       markUnsaved();
@@ -490,11 +612,13 @@ function renderTable(){
 }
 
 function markSaved(){
+  state.dirty = false;
   document.getElementById('statusTag').textContent = 'tersimpan';
   document.getElementById('statusTag').classList.add('saved');
 }
 
 function markUnsaved(){
+  state.dirty = true;
   document.getElementById('statusTag').textContent = 'belum disimpan';
   document.getElementById('statusTag').classList.remove('saved');
 }
@@ -506,39 +630,67 @@ function showToast(msg){
   setTimeout(()=> t.classList.remove('show'), 3000);
 }
 
+// Hitung perubahan dibanding keadaan terakhir dari server
+function buildPatch(){
+  const set = {}, unset = [];
+  const cur = state.checks, base = state.base;
+  const ids = new Set(Object.keys(cur).concat(Object.keys(base)).filter(k => CELL.test(k)));
+  ids.forEach(id=>{
+    const c = !!cur[id], b = !!base[id];
+    if(c && (!b || (cur[`${id}_op`] || '') !== (base[`${id}_op`] || ''))) set[id] = cur[`${id}_op`] || '';
+    else if(!c && b) unset.push(id);
+  });
+  return {set, unset};
+}
+
 async function saveCurrent(){
+  const opSel = document.getElementById('fOperator');
+  const operator = opSel.value;
+  if(!operator){
+    flagOperator();
+    showToast('Nama operator wajib diisi sebelum menyimpan.');
+    return;
+  }
   const mesin = MESIN[state.mesinIdx];
   const payload = {
     mesinCode: mesin.code,
     mesinName: mesin.name,
     bulan: state.bulan,
     tahun: state.tahun,
-    operator: document.getElementById('fOperator').value,
+    operator: operator,
     checks: state.checks,
     totalItems: mesin.items.length,
     daysInMonth: daysInMonth(state.tahun, state.bulan),
     updatedAt: new Date().toISOString(),
   };
+  const btn = document.getElementById('btnSave');
+  btn.disabled = true;
   try{
-    const result = await Storage.set(storageKey(mesin.code, state.tahun, state.bulan), JSON.stringify(payload));
-    if(result){
+    const rec = await Data.save(storageKey(mesin.code, state.tahun, state.bulan), payload, buildPatch());
+    if(rec){
+      state.checks = clone(rec.checks);   // sudah digabung dengan centang dari komputer lain
+      state.base = clone(rec.checks);
+      renderTable();
       markSaved();
-      showToast('Checklist tersimpan sebagai riwayat.');
+      showToast(Data.online ? 'Tersimpan online - terlihat di semua komputer.' : 'Tersimpan di browser ini (mode lokal).');
     } else {
       showToast('Gagal menyimpan, coba lagi.');
     }
   }catch(e){
     showToast('Gagal menyimpan: ' + (e && e.message ? e.message : e));
+  }finally{
+    btn.disabled = false;
   }
 }
 
 function resetCurrent(){
-  if(!confirm('Reset semua centang untuk mesin & periode ini?')) return;
+  if(!confirm('Reset semua centang untuk mesin & periode ini? (baru berlaku setelah klik Simpan)')) return;
   state.checks = {};
   renderTable();
   markUnsaved();
 }
 
+/* ================== Export Excel ================== */
 function buildSheetData(mesinName, mesinItems, bulanIdx, tahun, operator, checks, nDays){
   const rows = [];
   rows.push([`CHECKLIST DAILY MAINTENANCE BULANAN - ${mesinName}`]);
@@ -580,62 +732,49 @@ async function exportAllHistoryToExcel(){
     return;
   }
   try{
-    const res = await Storage.list('checklist:');
-    const keys = (res && res.keys) ? res.keys : [];
-    if(keys.length === 0){
+    const records = await Data.all();
+    if(records.length === 0){
       showToast('Belum ada riwayat untuk diexport.');
       return;
     }
-    
-    // Group data by mesin
+
+    // Kelompokkan per mesin
     const dataByMesin = {};
-    for(const k of keys){
-      try{
-        const r = await Storage.get(k);
-        const data = JSON.parse(r.value);
-        if(!dataByMesin[data.mesinCode]){
-          dataByMesin[data.mesinCode] = [];
-        }
-        dataByMesin[data.mesinCode].push(data);
-      }catch(e){ /* skip */ }
-    }
-    
-    // Sort each mesin's data by tahun and bulan (descending)
+    records.forEach(data=>{
+      if(!data || !data.mesinCode) return;
+      (dataByMesin[data.mesinCode] = dataByMesin[data.mesinCode] || []).push(data);
+    });
     for(const mesinCode in dataByMesin){
       dataByMesin[mesinCode].sort((a,b)=> (b.tahun - a.tahun) || (b.bulan - a.bulan));
     }
-    
-    // Create workbook with one sheet per mesin
+
+    // Satu sheet per mesin
     const wb = XLSX.utils.book_new();
     for(const mesinCode of Object.keys(dataByMesin).sort()){
       const mesinData = dataByMesin[mesinCode];
       const mesinDef = MESIN.find(m => m.code === mesinCode);
       const mesinName = mesinDef ? mesinDef.name : mesinCode;
       const items = mesinDef ? mesinDef.items : [];
-      
+
       const rows = [];
       rows.push([`RIWAYAT MAINTENANCE - ${mesinName}`]);
       rows.push([]);
-      
-      // Header
+
       const header = ['Bulan', 'Tahun', 'Operator', 'Progress'];
       for(let i=0; i<items.length; i++){
         header.push(`Item ${i+1}`);
       }
       rows.push(header);
-      
-      // Data rows
+
       mesinData.forEach(data => {
         const checks = data.checks || {};
-        const checkedCount = countChecked(checks);
         const row = [
           BULAN[data.bulan],
           data.tahun,
           data.operator || '-',
-          `${checkedCount}/${data.totalItems * data.daysInMonth}`
+          `${countChecked(checks)}/${data.totalItems * data.daysInMonth}`
         ];
-        
-        // Add item completion status
+
         for(let i=0; i<items.length; i++){
           let itemStatus = 'Belum';
           let completeDays = 0;
@@ -648,12 +787,12 @@ async function exportAllHistoryToExcel(){
         }
         rows.push(row);
       });
-      
+
       const ws = XLSX.utils.aoa_to_sheet(rows);
       ws['!cols'] = [{wch:15},{wch:8},{wch:12},{wch:12}].concat(Array(items.length).fill({wch:12}));
       XLSX.utils.book_append_sheet(wb, ws, mesinName.substring(0,31));
     }
-    
+
     XLSX.writeFile(wb, 'Riwayat_Maintenance_Semua_Mesin.xlsx');
     showToast('File Excel sedang diunduh - sheet per mesin.');
   }catch(e){
@@ -661,30 +800,124 @@ async function exportAllHistoryToExcel(){
   }
 }
 
+/* ================== Simpan ke PDF ================== */
+function operatorSummary(checks){
+  // {namaOperator: [tanggal, ...]}
+  const map = {};
+  Object.keys(checks || {}).forEach(id=>{
+    if(!CELL.test(id) || !checks[id]) return;
+    const day = parseInt(id.split('-')[1], 10);
+    const op = checks[`${id}_op`] || '-';
+    (map[op] = map[op] || new Set()).add(day);
+  });
+  const out = {};
+  Object.keys(map).sort().forEach(op => { out[op] = Array.from(map[op]).sort((a,b)=>a-b); });
+  return out;
+}
+
+function exportCurrentToPdf(){
+  if(!window.jspdf || !window.jspdf.jsPDF){
+    showToast('Library PDF gagal dimuat, cek koneksi internet.');
+    return;
+  }
+  const { jsPDF } = window.jspdf;
+  const mesin = MESIN[state.mesinIdx];
+  const nDays = daysInMonth(state.tahun, state.bulan);
+  const checks = state.checks;
+  const summary = operatorSummary(checks);
+  const opNames = Object.keys(summary).filter(n => n !== '-');
+
+  const doc = new jsPDF({orientation:'landscape', unit:'mm', format:'a4'});
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+
+  // Header
+  doc.setFillColor(27, 94, 32);
+  doc.rect(0, 0, pageW, 14, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.text('KAME LABEL', pageW / 2, 9, {align:'center'});
+
+  doc.setTextColor(0, 0, 0);
+  doc.setFontSize(13);
+  doc.text('CHECKLIST DAILY MAINTENANCE BULANAN - ' + mesin.name.toUpperCase(), 10, 24);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.text(`Bulan: ${BULAN[state.bulan]} ${state.tahun}`, 10, 30);
+  doc.text(`Mesin: ${mesin.name} (${mesin.code})`, 80, 30);
+  doc.text('Operator: ' + (opNames.length ? opNames.join(', ') : '-'), 150, 30);
+
+  // Tabel
+  const head = [['No', 'Item Maintenance']];
+  for(let d=1; d<=nDays; d++) head[0].push(String(d));
+  const body = mesin.items.map((item, idx)=>{
+    const row = [String(idx+1), item];
+    for(let d=1; d<=nDays; d++) row.push(checks[`${idx}-${d}`] ? 'V' : '');
+    return row;
+  });
+  const columnStyles = {0:{cellWidth:8}, 1:{cellWidth:52, halign:'left'}};
+  for(let c=2; c<nDays+2; c++) columnStyles[c] = {cellWidth:6.9};
+
+  doc.autoTable({
+    startY: 34,
+    head, body,
+    theme: 'grid',
+    margin: {left:10, right:10},
+    styles: {fontSize:7, cellPadding:1.2, halign:'center', valign:'middle', lineColor:[150,150,150], lineWidth:0.1, textColor:[20,20,20]},
+    headStyles: {fillColor:[27,94,32], textColor:255, fontStyle:'bold'},
+    columnStyles
+  });
+
+  // Rekap operator
+  let y = doc.lastAutoTable.finalY + 8;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.text('Rekap operator (tanggal mengisi):', 10, y);
+  doc.setFont('helvetica', 'normal');
+  y += 5;
+  const names = Object.keys(summary);
+  if(names.length === 0){
+    doc.text('Belum ada centang.', 10, y);
+    y += 5;
+  } else {
+    names.forEach(n=>{
+      const label = (n === '-' ? 'Tanpa nama' : n);
+      const lines = doc.splitTextToSize(`${label} (${summary[n].length} hari): tgl ${summary[n].join(', ')}`, pageW - 20);
+      if(y + lines.length * 4.5 > pageH - 14){ doc.addPage(); y = 16; }
+      doc.text(lines, 10, y);
+      y += lines.length * 4.5;
+    });
+  }
+
+  // Footer semua halaman
+  const stamp = new Date().toLocaleString('id-ID');
+  const nPages = doc.internal.getNumberOfPages();
+  for(let p=1; p<=nPages; p++){
+    doc.setPage(p);
+    doc.setFontSize(7);
+    doc.setTextColor(110, 110, 110);
+    doc.text(`Dicetak: ${stamp}`, 10, pageH - 6);
+    doc.text(`Halaman ${p}/${nPages}`, pageW - 10, pageH - 6, {align:'right'});
+  }
+
+  doc.save(`Checklist_${mesin.code}_${BULAN[state.bulan]}_${state.tahun}.pdf`);
+  showToast('File PDF sedang diunduh.');
+}
+
+/* ================== Riwayat ================== */
 async function loadHistory(){
   const list = document.getElementById('historyList');
   list.innerHTML = '<div class="empty">Memuat riwayat...</div>';
   try{
-    const res = await Storage.list('checklist:');
-    const keys = (res && res.keys) ? res.keys : [];
-    if(keys.length === 0){
+    const records = await Data.all();
+    if(records.length === 0){
       list.innerHTML = '<div class="empty">Belum ada checklist yang tersimpan.</div>';
       return;
     }
     const filterVal = document.getElementById('hFilterMesin').value;
-    const items = [];
-    for(const k of keys){
-      try{
-        const r = await Storage.get(k);
-        if(r && r.value){
-          const data = JSON.parse(r.value);
-          if(filterVal === 'all' || data.mesinCode === filterVal){
-            items.push(data);
-          }
-        }
-      }catch(e){ /* skip broken entries */ }
-    }
-    items.sort((a,b)=> (b.tahun - a.tahun) || (b.bulan - a.bulan) || (b.mesinCode < a.mesinCode ? -1:1));
+    const items = records.filter(d => d && d.mesinCode && (filterVal === 'all' || d.mesinCode === filterVal));
+    items.sort((a,b)=> (b.tahun - a.tahun) || (b.bulan - a.bulan) || (a.mesinCode < b.mesinCode ? -1 : 1));
 
     if(items.length === 0){
       list.innerHTML = '<div class="empty">Tidak ada riwayat untuk filter ini.</div>';
@@ -695,32 +928,29 @@ async function loadHistory(){
     items.forEach(data=>{
       const totalCells = data.totalItems * data.daysInMonth;
       const checkedCells = countChecked(data.checks);
+      const pct = totalCells ? Math.round(checkedCells / totalCells * 100) : 0;
       const card = document.createElement('div');
       card.className = 'hcard';
       card.innerHTML = `
-        <div class="hcode">${data.mesinCode}</div>
-        <div class="hname">${data.mesinName} — ${BULAN[data.bulan]} ${data.tahun}</div>
-        <div class="hmeta">Operator: ${data.operator || '-'}</div>
-        <div class="hprogress">${checkedCells}/${totalCells}</div>
+        <div class="hcode">${esc(data.mesinCode)}</div>
+        <div class="hname">${esc(data.mesinName)} - ${esc(BULAN[data.bulan])} ${esc(data.tahun)}</div>
+        <div class="hmeta">Terakhir diisi: ${esc(data.operator || '-')}</div>
+        <div class="hprogress">${checkedCells}/${totalCells} (${pct}%)</div>
       `;
-      card.onclick = ()=>{
+      card.onclick = async ()=>{
         const mIdx = MESIN.findIndex(m=>m.code === data.mesinCode);
         if(mIdx === -1) return;
+        if(!guardDirty()) return;
         state.mesinIdx = mIdx;
         state.tahun = data.tahun;
         state.bulan = data.bulan;
-        state.operator = data.operator;
-        state.checks = data.checks || {};
         switchTab('checklist');
-        renderMachineRow();
-        renderFilters();
-        renderTable();
-        markSaved();
+        await loadForCurrentSelection();
       };
       list.appendChild(card);
     });
   }catch(e){
-    list.innerHTML = `<div class="empty">Gagal memuat riwayat: ${e.message}</div>`;
+    list.innerHTML = `<div class="empty">Gagal memuat riwayat: ${esc(e.message)}</div>`;
   }
 }
 
@@ -731,28 +961,83 @@ function switchTab(tab){
   if(tab==='history') loadHistory();
 }
 
+/* ================== Pindahkan riwayat lama (browser) ke server ================== */
+async function migrateLocal(){
+  if(!Data.online) return;
+  let keys = [];
+  try{
+    keys = Object.keys(localStorage).filter(k => k.startsWith(LOCAL_PREFIX));
+    if(!keys.length || localStorage.getItem('kame_migrated') === '1') return;
+  }catch(e){ return; }
+  if(!confirm(`Ada ${keys.length} riwayat lama tersimpan di komputer ini. Unggah ke server supaya terlihat di semua komputer?`)) return;
+  let ok = 0;
+  for(const k of keys){
+    try{
+      const d = JSON.parse(localStorage.getItem(k));
+      if(!d || !d.mesinCode) continue;
+      const set = {};
+      Object.keys(d.checks || {}).forEach(id=>{
+        if(CELL.test(id) && d.checks[id]) set[id] = d.checks[`${id}_op`] || d.operator || '';
+      });
+      const payload = {
+        mesinCode: d.mesinCode, mesinName: d.mesinName, bulan: d.bulan, tahun: d.tahun,
+        operator: d.operator || 'Riwayat lama', totalItems: d.totalItems, daysInMonth: d.daysInMonth
+      };
+      await Data.save(k, payload, {set, unset:[]});
+      ok++;
+    }catch(e){ /* lewati yang gagal */ }
+  }
+  if(ok === keys.length) localStorage.setItem('kame_migrated', '1');
+  showToast(`${ok} dari ${keys.length} riwayat lama berhasil diunggah.`);
+}
+
+/* ================== Event ================== */
 document.querySelectorAll('.tab-btn').forEach(b=>{
   b.addEventListener('click', ()=> switchTab(b.dataset.tab));
 });
 
 document.getElementById('fBulan').addEventListener('change', (e)=>{
+  if(!guardDirty()){ renderFilters(); return; }
   state.bulan = parseInt(e.target.value);
   loadForCurrentSelection();
 });
 document.getElementById('fTahun').addEventListener('change', (e)=>{
+  if(!guardDirty()){ renderFilters(); return; }
   state.tahun = parseInt(e.target.value) || state.tahun;
   loadForCurrentSelection();
 });
-document.getElementById('fOperator').addEventListener('change', ()=>{ markUnsaved(); });
+document.getElementById('fOperator').addEventListener('change', (e)=>{
+  state.operator = e.target.value;
+  e.target.classList.remove('err');
+});
 document.getElementById('btnSave').addEventListener('click', saveCurrent);
 document.getElementById('btnExport').addEventListener('click', exportCurrentToExcel);
+document.getElementById('btnPdf').addEventListener('click', exportCurrentToPdf);
 document.getElementById('btnReset').addEventListener('click', resetCurrent);
 document.getElementById('hFilterMesin').addEventListener('change', loadHistory);
 document.getElementById('btnExportAll').addEventListener('click', exportAllHistoryToExcel);
 
+// Segarkan otomatis tiap 30 detik supaya centang dari komputer lain ikut tampil
+setInterval(async ()=>{
+  if(!Data.online || state.dirty || document.hidden) return;
+  if(document.getElementById('checklistView').style.display === 'none') return;
+  try{
+    const mesin = MESIN[state.mesinIdx];
+    const rec = await Data.get(storageKey(mesin.code, state.tahun, state.bulan));
+    const checks = (rec && rec.checks) || {};
+    if(JSON.stringify(checks) !== JSON.stringify(state.base)){
+      state.checks = clone(checks);
+      state.base = clone(checks);
+      renderTable();
+    }
+  }catch(e){ /* abaikan, coba lagi nanti */ }
+}, 30000);
+
 async function init(){
   renderMachineRow();
   renderFilters();
+  await Data.init();
+  await migrateLocal();
   await loadForCurrentSelection();
 }
 init();
